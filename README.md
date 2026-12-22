@@ -2,12 +2,7 @@
 
 **Interactive Real-Time WebGL Experience**
 
-A real-time WebGL shader that tracks the mouse cursor through the `uMouse` uniform and draws neon fluid waves, expanding ripples and a glowing trail. Built for the *Fundamentals of Computer Graphics (BCS501)* course.
-
-- **Student:** Anmol Singh
-- **USN:** 1DT24CS027
-- **Class:** CSE-5A, Department of Computer Science and Engineering
-- **College:** Dayananda Sagar Academy of Technology & Management
+A real-time WebGL shader that tracks the mouse cursor through the `uMouse` uniform and draws neon fluid waves, expanding ripples and a glowing trail.
 
 ## Features
 
