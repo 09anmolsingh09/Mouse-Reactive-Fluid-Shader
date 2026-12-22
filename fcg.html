@@ -1,0 +1,729 @@
+<!--
+  Mouse-Reactive Fluid / Ripple Shader
+  Student : Anmol Singh   USN: 1DT24CS027   Class: CSE-5A
+  Dept.   : Computer Science and Engineering
+  College : Dayananda Sagar Academy of Technology & Management
+  Course  : Fundamentals of Computer Graphics (BCS501)
+  Single-file build: HTML + CSS + GLSL + JavaScript. No external dependencies.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mouse-Reactive Fluid / Ripple Shader</title>
+  <style>
+/* Mouse-Reactive Fluid / Ripple Shader - page and control panel styling */
+:root {
+  --bg: #05030d;
+  --panel: rgba(12, 10, 28, 0.72);
+  --border: rgba(120, 220, 255, 0.28);
+  --text: #e8f4ff;
+  --muted: #9fb3d1;
+  --accent: #00e5ff;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+/* The canvas fills the whole viewport; the shader draws every pixel. */
+#glCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  cursor: crosshair;
+}
+
+.hint {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  background: rgba(5, 3, 13, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+}
+.hint.hidden { opacity: 0; }
+
+.panel {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  width: 250px;
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+  user-select: none;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 8px 14px;
+}
+.panel-head h1 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-shadow: 0 0 10px rgba(0, 229, 255, 0.6);
+}
+.subtitle { margin: 3px 0 0; font-size: 11px; color: var(--muted); }
+.panel-head button {
+  width: 24px;
+  height: 24px;
+  line-height: 20px;
+  padding: 0;
+  font-size: 16px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.panel-body { padding: 0 14px 14px; }
+.panel.collapsed .panel-body { display: none; }
+
+.row { display: block; margin-bottom: 10px; }
+.row > span { display: flex; justify-content: space-between; margin-bottom: 4px; color: var(--muted); }
+.row.two { display: flex; gap: 10px; }
+.row.two label { flex: 1; color: var(--muted); font-size: 12px; }
+.row.two input[type="color"] { display: block; width: 100%; height: 28px; margin-top: 3px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; }
+
+select, button {
+  font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+select { width: 100%; padding: 5px 6px; }
+select option { color: #111; }
+
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+.toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.toggles legend { padding: 0 4px; color: var(--muted); font-size: 12px; }
+.toggles label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.toggles input { accent-color: var(--accent); }
+
+.buttons { display: flex; gap: 6px; }
+.buttons button {
+  flex: 1;
+  padding: 7px 0;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.buttons button:hover { background: rgba(0, 229, 255, 0.18); }
+
+.stats {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  font-family: "Courier New", monospace;
+}
+.stats b { color: var(--text); font-weight: 600; }
+
+.fallback {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 18px;
+  background: var(--bg);
+}
+.fallback[hidden] { display: none; }
+
+@media (max-width: 600px) {
+  .panel { width: 210px; top: 8px; left: 8px; }
+  .hint { font-size: 11px; width: 90%; text-align: center; }
+}
+
+.panel { max-height: calc(100vh - 32px); overflow-y: auto; }
+
+</style>
+</head>
+<body>
+  <canvas id="glCanvas"></canvas>
+
+  <div id="fallback" class="fallback" hidden>
+    WebGL is not available in this browser. Please use a recent desktop version of Chrome, Edge or Firefox.
+  </div>
+
+  <div class="hint" id="hint">Move the mouse to bend the waves &middot; Click for a ripple</div>
+
+  <aside class="panel" id="panel">
+    <header class="panel-head">
+      <div class="titles">
+        <h1>MOUSE-REACTIVE FLUID / RIPPLE SHADER</h1>
+        <p class="subtitle">Interactive Real-Time WebGL Experience</p>
+      </div>
+      <button id="collapseBtn" type="button" aria-label="Collapse controls">&minus;</button>
+    </header>
+
+    <div class="panel-body" id="panelBody">
+      <label class="row">
+        <span>Palette</span>
+        <select id="paletteSelect">
+          <option value="neon">Neon Cyan / Magenta</option>
+          <option value="aurora">Aurora Green / Violet</option>
+          <option value="sunset">Sunset Orange / Pink</option>
+          <option value="plasma">Plasma Blue / Gold</option>
+        </select>
+      </label>
+
+      <div class="row two">
+        <label>Colour A <input type="color" id="colorA" value="#00e5ff"></label>
+        <label>Colour B <input type="color" id="colorB" value="#ff2bd6"></label>
+      </div>
+
+      <label class="row slider">
+        <span>Ripple intensity <output id="intensityOut">1.00</output></span>
+        <input type="range" id="intensity" min="0" max="2" step="0.05" value="1">
+      </label>
+
+      <label class="row slider">
+        <span>Wave speed <output id="speedOut">1.00</output></span>
+        <input type="range" id="speed" min="0" max="3" step="0.05" value="1">
+      </label>
+
+      <label class="row slider">
+        <span>Glow intensity <output id="glowOut">1.00</output></span>
+        <input type="range" id="glowAmount" min="0" max="2" step="0.05" value="1">
+      </label>
+
+      <fieldset class="toggles">
+        <legend>Effects</legend>
+        <label><input type="checkbox" id="tRipples" checked> Ripples</label>
+        <label><input type="checkbox" id="tTrail" checked> Trail</label>
+        <label><input type="checkbox" id="tWaves" checked> Waves</label>
+        <label><input type="checkbox" id="tGlow" checked> Glow</label>
+      </fieldset>
+
+      <div class="row buttons">
+        <button id="resetBtn" type="button">Reset</button>
+        <button id="pauseBtn" type="button">Pause</button>
+        <button id="fullBtn" type="button">Fullscreen</button>
+      </div>
+
+      <div class="stats">
+        <span>FPS <b id="fpsOut">--</b></span>
+        <span>uMouse <b id="mouseOut">0.50, 0.50</b></span>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+/* shaders.js - GLSL source for the Mouse-Reactive Fluid / Ripple Shader.
+   Loaded before script.js; defines two global string constants. */
+
+/* Vertex shader: draws one full-screen quad (two triangles).
+   aPosition is in clip space (-1..1); vUv is the same position mapped to 0..1. */
+const VERTEX_SHADER_SRC = `
+attribute vec2 aPosition;
+varying vec2 vUv;
+
+void main() {
+  vUv = aPosition * 0.5 + 0.5;
+  gl_Position = vec4(aPosition, 0.0, 1.0);
+}
+`;
+
+/* Fragment shader: runs once per pixel. It reads uMouse, uTime, the trail
+   and ripple arrays and the user's colour / intensity settings. */
+const FRAGMENT_SHADER_SRC = `
+precision highp float;
+
+#define TRAIL_N 32
+#define RIPPLE_N 8
+
+varying vec2 vUv;
+
+uniform vec2  uResolution;      // canvas size in pixels
+uniform float uTime;            // animation time in seconds (speed-scaled)
+uniform vec2  uMouse;           // smoothed cursor position, 0..1, origin bottom-left
+uniform vec2  uTrail[TRAIL_N];  // recent cursor positions, newest first
+uniform vec3  uRipples[RIPPLE_N]; // x, y, birth time of click ripples
+uniform vec3  uColorA;
+uniform vec3  uColorB;
+uniform float uIntensity;       // ripple / reaction strength
+uniform vec4  uToggle;          // x ripples, y trail, z waves, w glow
+uniform float uGlow;            // glow intensity slider (0..2)
+
+float sq(float x) { return x * x; }
+
+// Distance from point p to the line segment a-b.
+float segDist(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a;
+  vec2 ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+  return length(pa - ba * h);
+}
+
+// Smooth blend between the two user colours.
+vec3 palette(float t) {
+  return mix(uColorA, uColorB, 0.5 + 0.5 * sin(t));
+}
+
+void main() {
+  float aspect = uResolution.x / uResolution.y;
+  vec2 scale = vec2(aspect, 1.0);
+  vec2 p = vUv * scale;          // aspect-corrected pixel position
+  vec2 m = uMouse * scale;       // aspect-corrected cursor position
+  float t = uTime;
+
+  vec2 d = p - m;
+  float r = length(d);
+  vec2 dir = d / max(r, 1e-4);
+
+  // ---- 1. Ripples: expanding rings that also displace the surface ----
+  float rings = 0.0;
+  vec2 disp = vec2(0.0);
+
+  if (uToggle.x > 0.5) {
+    // three staggered rings continuously leave the cursor
+    for (int k = 0; k < 3; k++) {
+      float ph = fract(t * 0.35 + float(k) / 3.0);
+      float rad = ph * 0.5;
+      float w = 0.008 + 0.02 * ph;
+      float ring = exp(-sq((r - rad) / w)) * (1.0 - ph);
+      rings += ring;
+      disp += dir * ring * 0.03;
+    }
+    // click / fast-move ripples stored by script.js
+    for (int i = 0; i < RIPPLE_N; i++) {
+      vec3 rp = uRipples[i];
+      float age = t - rp.z;
+      if (age > 0.0 && age < 4.0) {
+        vec2 dr = p - rp.xy * scale;
+        float rr = length(dr);
+        float rad = age * 0.38;
+        float w = 0.012 + 0.012 * age;
+        float ring = 1.4 * exp(-sq((rr - rad) / w)) * exp(-age * 0.9);
+        rings += ring;
+        disp += (dr / max(rr, 1e-4)) * ring * 0.03;
+      }
+    }
+  }
+
+  // ---- 2. Fluid-like wave distortion of the coordinate space ----
+  vec2 q = p;
+  if (uToggle.z > 0.5) {
+    q += 0.03 * vec2(
+      sin(p.y * 6.0 + t * 1.1 + sin(p.x * 4.0 + t * 0.7)),
+      cos(p.x * 6.0 - t * 0.9 + sin(p.y * 3.0 - t * 0.5)));
+    float pull = exp(-r * r * 7.0);                  // Gaussian influence of cursor
+    q += dir * sin(r * 30.0 - t * 5.0) * 0.02 * pull * uIntensity;
+  }
+  q += disp * uIntensity;
+
+  // ---- 3. Neon contour field evaluated on the distorted coordinates ----
+  float f = sin(q.x * 5.0 + t * 0.6)
+          + sin(q.y * 6.0 - t * 0.5)
+          + sin((q.x + q.y) * 4.0 + t * 0.4)
+          + sin(length(q - m) * 9.0 - t * 0.8);
+  float band = abs(sin(f * 1.4));
+  float lines = pow(1.0 - band, 10.0);               // thin bright contours
+  float fill = 0.5 + 0.5 * sin(f * 2.0);
+  float near = 1.0 + 1.5 * exp(-r * r * 7.0) * uIntensity;
+  float glowK = mix(0.45, 1.0, uToggle.w) * uGlow;   // glow toggle and slider scale the neon
+
+  vec3 col = vec3(0.012, 0.008, 0.03);               // dark background
+  col += palette(f * 0.7 + t * 0.3) * (lines * 0.55 + 0.06 * fill) * near * glowK;
+
+  // ---- 4. Ripple ring colour ----
+  col += palette(r * 8.0 - t * 2.0) * rings * 0.9 * uIntensity * glowK;
+
+  // ---- 5. Glowing trail: distance to the polyline of past positions ----
+  if (uToggle.y > 0.5) {
+    float trailCore = 0.0;
+    float trailHalo = 0.0;
+    float trailPos = 0.0;
+    for (int i = 0; i < TRAIL_N - 1; i++) {
+      float fi = float(i) / float(TRAIL_N - 1);
+      float dd = segDist(p, uTrail[i] * scale, uTrail[i + 1] * scale);
+      float w = sq(1.0 - fi);                        // older points fade out
+      float core = w * exp(-dd * dd * 900.0);
+      if (core > trailCore) { trailCore = core; trailPos = fi; }
+      trailHalo = max(trailHalo, w * exp(-dd * 14.0));
+    }
+    vec3 tc = palette(t * 1.5 + trailPos * 6.0);
+    col += tc * trailCore * 1.4 + tc * trailHalo * 0.18 * uToggle.w * uGlow;
+    col += vec3(1.0) * trailCore * 0.35;             // white-hot core
+  }
+
+  // ---- 6. Soft halo around the cursor ----
+  col += palette(t * 0.8) * (0.006 / (r * r + 0.0025)) * 0.35 * uToggle.w * uGlow * uIntensity;
+
+  // ---- 7. Tone mapping and vignette ----
+  col = 1.0 - exp(-col * 1.6);
+  vec2 vc = vUv - 0.5;
+  col *= 1.0 - 0.9 * dot(vc, vc);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+</script>
+  <script>
+/* script.js - application logic for the Mouse-Reactive Fluid / Ripple Shader.
+   Handles WebGL set-up, pointer tracking, uniform upload, UI and the animation loop. */
+(function () {
+  'use strict';
+
+  const TRAIL_N = 32;    // must match #define TRAIL_N in the fragment shader
+  const RIPPLE_N = 8;    // must match #define RIPPLE_N in the fragment shader
+
+  const PALETTES = {
+    neon:   ['#00e5ff', '#ff2bd6'],
+    aurora: ['#3bff9d', '#9b5cff'],
+    sunset: ['#ff9a2e', '#ff2e7e'],
+    plasma: ['#2e6bff', '#ffd23b']
+  };
+
+  const DEFAULTS = {
+    colorA: '#00e5ff',
+    colorB: '#ff2bd6',
+    intensity: 1.0,
+    speed: 1.0,
+    glowAmount: 1.0,
+    paused: false,
+    ripples: true, trail: true, waves: true, glow: true
+  };
+
+  const canvas = document.getElementById('glCanvas');
+  const params = Object.assign({}, DEFAULTS);
+
+  const state = {
+    time: 0,                                   // speed-scaled animation time (uTime)
+    target: { x: 0.5, y: 0.5 },                // raw pointer position, 0..1
+    mouse: { x: 0.5, y: 0.5 },                 // smoothed position sent as uMouse
+    trail: new Float32Array(TRAIL_N * 2),
+    ripples: new Float32Array(RIPPLE_N * 3),
+    nextRipple: 0,
+    lastRippleAt: -10,                         // wall-clock seconds, used as a cool-down
+    pointerSpeed: 0,
+    frames: 0
+  };
+
+  let gl = null;
+  let program = null;
+  const uniforms = {};
+
+  /* ---------- WebGL initialisation ---------- */
+
+  function compileShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(shader);
+      gl.deleteShader(shader);
+      throw new Error('Shader compile error: ' + log);
+    }
+    return shader;
+  }
+
+  function createProgram(vsSource, fsSource) {
+    const vs = compileShader(gl.VERTEX_SHADER, vsSource);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fsSource);
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error('Program link error: ' + gl.getProgramInfoLog(prog));
+    }
+    return prog;
+  }
+
+  function initWebGL() {
+    gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    if (!gl) return false;
+
+    program = createProgram(VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC);
+    gl.useProgram(program);
+
+    // One full-screen quad drawn as a triangle strip.
+    const quad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+
+    const aPosition = gl.getAttribLocation(program, 'aPosition');
+    gl.enableVertexAttribArray(aPosition);
+    gl.vertexAttribPointer(aPosition, 2, gl.FLOAT, false, 0, 0);
+
+    // Cache every uniform location once instead of looking it up each frame.
+    ['uResolution', 'uTime', 'uMouse', 'uColorA', 'uColorB', 'uIntensity', 'uToggle', 'uGlow']
+      .forEach(function (n) { uniforms[n] = gl.getUniformLocation(program, n); });
+    uniforms.uTrail = gl.getUniformLocation(program, 'uTrail[0]');
+    uniforms.uRipples = gl.getUniformLocation(program, 'uRipples[0]');
+    return true;
+  }
+
+  /* ---------- Responsive canvas ---------- */
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+
+  /* ---------- Mouse coordinate calculation ---------- */
+
+  // Converts a pointer event to 0..1 canvas coordinates with the origin at the
+  // bottom-left, which is the same convention as gl_FragCoord / vUv.
+  function updatePointer(e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = 1 - (e.clientY - rect.top) / rect.height;
+    state.target.x = Math.min(1, Math.max(0, x));
+    state.target.y = Math.min(1, Math.max(0, y));
+    document.getElementById('hint').classList.add('hidden');
+  }
+
+  function spawnRipple(x, y) {
+    const i = state.nextRipple;
+    state.ripples[i * 3] = x;
+    state.ripples[i * 3 + 1] = y;
+    state.ripples[i * 3 + 2] = state.time;       // birth time in uTime units
+    state.nextRipple = (i + 1) % RIPPLE_N;
+  }
+
+  /* ---------- Per-frame update ---------- */
+
+  function update(dt) {
+    if (!params.paused) state.time += dt * params.speed;   // Pause freezes uTime only
+
+    // Exponential smoothing makes the cursor glide instead of jumping.
+    const k = 1 - Math.exp(-dt * 12);
+    const px = state.mouse.x, py = state.mouse.y;
+    state.mouse.x += (state.target.x - state.mouse.x) * k;
+    state.mouse.y += (state.target.y - state.mouse.y) * k;
+
+    const vx = (state.mouse.x - px) / Math.max(dt, 1e-4);
+    const vy = (state.mouse.y - py) / Math.max(dt, 1e-4);
+    state.pointerSpeed = Math.hypot(vx, vy);
+
+    // A quick swipe leaves an extra ripple (limited to one every 0.25 s).
+    const now = performance.now() / 1000;
+    if (state.pointerSpeed > 1.2 && now - state.lastRippleAt > 0.25) {
+      spawnRipple(state.mouse.x, state.mouse.y);
+      state.lastRippleAt = now;
+    }
+
+    // Shift the trail history by one slot and insert the newest position.
+    state.trail.copyWithin(2, 0, (TRAIL_N - 1) * 2);
+    state.trail[0] = state.mouse.x;
+    state.trail[1] = state.mouse.y;
+  }
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+
+  /* ---------- Uniform handling and drawing ---------- */
+
+  function render() {
+    gl.uniform2f(uniforms.uResolution, canvas.width, canvas.height);
+    gl.uniform1f(uniforms.uTime, state.time);
+    gl.uniform2f(uniforms.uMouse, state.mouse.x, state.mouse.y);
+    gl.uniform2fv(uniforms.uTrail, state.trail);
+    gl.uniform3fv(uniforms.uRipples, state.ripples);
+    gl.uniform3fv(uniforms.uColorA, hexToRgb(params.colorA));
+    gl.uniform3fv(uniforms.uColorB, hexToRgb(params.colorB));
+    gl.uniform1f(uniforms.uIntensity, params.intensity);
+    gl.uniform1f(uniforms.uGlow, params.glowAmount);
+    gl.uniform4f(uniforms.uToggle,
+      params.ripples ? 1 : 0, params.trail ? 1 : 0,
+      params.waves ? 1 : 0, params.glow ? 1 : 0);
+
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  /* ---------- Animation loop ---------- */
+
+  let lastFrame = 0;
+  let fpsStamp = 0;
+  let fpsFrames = 0;
+  const fpsOut = document.getElementById('fpsOut');
+  const mouseOut = document.getElementById('mouseOut');
+
+  function frame(now) {
+    const dt = Math.min((now - lastFrame) / 1000, 0.05);   // clamp after tab switches
+    lastFrame = now;
+
+    update(dt);
+    render();
+    state.frames++;
+
+    fpsFrames++;
+    if (now - fpsStamp >= 500) {
+      fpsOut.textContent = Math.round((fpsFrames * 1000) / (now - fpsStamp));
+      mouseOut.textContent = state.mouse.x.toFixed(2) + ', ' + state.mouse.y.toFixed(2);
+      fpsStamp = now;
+      fpsFrames = 0;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- Reset ---------- */
+
+  function resetAnimation() {
+    state.time = 0;
+    state.target.x = state.target.y = 0.5;
+    state.mouse.x = state.mouse.y = 0.5;
+    for (let i = 0; i < TRAIL_N; i++) {
+      state.trail[i * 2] = 0.5;
+      state.trail[i * 2 + 1] = 0.5;
+    }
+    for (let i = 0; i < RIPPLE_N; i++) {
+      state.ripples[i * 3 + 2] = -1000;        // far in the past, so the shader skips it
+    }
+    state.nextRipple = 0;
+  }
+
+  /* ---------- UI wiring ---------- */
+
+  function setColors(a, b) {
+    params.colorA = a;
+    params.colorB = b;
+    document.getElementById('colorA').value = a;
+    document.getElementById('colorB').value = b;
+  }
+
+  function bindUI() {
+    const $ = function (id) { return document.getElementById(id); };
+
+    $('paletteSelect').addEventListener('change', function (e) {
+      const p = PALETTES[e.target.value];
+      setColors(p[0], p[1]);
+    });
+    $('colorA').addEventListener('input', function (e) { params.colorA = e.target.value; });
+    $('colorB').addEventListener('input', function (e) { params.colorB = e.target.value; });
+
+    $('intensity').addEventListener('input', function (e) {
+      params.intensity = parseFloat(e.target.value);
+      $('intensityOut').textContent = params.intensity.toFixed(2);
+    });
+    $('speed').addEventListener('input', function (e) {
+      params.speed = parseFloat(e.target.value);
+      $('speedOut').textContent = params.speed.toFixed(2);
+    });
+
+    $('glowAmount').addEventListener('input', function (e) {
+      params.glowAmount = parseFloat(e.target.value);
+      $('glowOut').textContent = params.glowAmount.toFixed(2);
+    });
+
+    $('pauseBtn').addEventListener('click', function () {
+      params.paused = !params.paused;
+      this.textContent = params.paused ? 'Resume' : 'Pause';
+    });
+
+    $('fullBtn').addEventListener('click', function () {
+      try {
+        if (document.fullscreenElement) {
+          document.exitFullscreen();
+        } else if (document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(function (err) { console.warn(err); });
+        }
+      } catch (err) { console.warn(err); }
+    });
+
+    [['tRipples', 'ripples'], ['tTrail', 'trail'], ['tWaves', 'waves'], ['tGlow', 'glow']]
+      .forEach(function (pair) {
+        $(pair[0]).addEventListener('change', function (e) { params[pair[1]] = e.target.checked; });
+      });
+
+    $('resetBtn').addEventListener('click', function () {
+      resetAnimation();
+    });
+
+    $('collapseBtn').addEventListener('click', function () {
+      const panel = $('panel');
+      panel.classList.toggle('collapsed');
+      this.textContent = panel.classList.contains('collapsed') ? '+' : '\u2212';
+    });
+  }
+
+  /* ---------- Start-up ---------- */
+
+  function start() {
+    try {
+      if (!initWebGL()) throw new Error('WebGL unavailable');
+    } catch (err) {
+      console.error(err);
+      document.getElementById('fallback').hidden = false;
+      return;
+    }
+
+    resetAnimation();
+    resizeCanvas();
+    bindUI();
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('pointermove', updatePointer);
+    window.addEventListener('pointerdown', function (e) {
+      updatePointer(e);
+      spawnRipple(state.target.x, state.target.y);
+    });
+
+    // Read-only handles used by the automated tests described in the report.
+    window.RippleApp = { state: state, params: params, resetAnimation: resetAnimation, gl: gl };
+
+    requestAnimationFrame(function (t) {
+      lastFrame = fpsStamp = t;
+      requestAnimationFrame(frame);
+    });
+  }
+
+  start();
+})();
+
+</script>
+</body>
+</html>
